@@ -8,6 +8,19 @@ by time F1 against the reviewers' marks, pooled over the videos.
 `predictions.csv`. No weight files, no downloads, nothing to install beyond what the
 box already has.
 
+## The score
+
+Five person-grouped folds over all 6,060 training videos (423 people in the folds:
+one person's videos all had no readable frames), pooled time F1:
+
+| | F1 |
+| --- | --- |
+| **this entry, default settings** | **0.592** |
+| flag every second | 0.082 |
+| flag nothing | 0.000 |
+
+Every number below is measured the same way, by `validate.py` and `exp.py`.
+
 ## How it works
 
 Two things say "not working", and they are different:
@@ -26,37 +39,39 @@ So every second gets 26 numbers:
   videos. It keeps the directions that vary most between seconds: roughly, what is
   on screen.
 
-LightGBM (200 trees, depth left to grow) turns those into a chance per second.
-Training rows are every unfocused second plus three times as many focused ones
-picked at random, because about one second in twenty is unfocused and an unbalanced
-model just answers "focused" and scores nothing.
+LightGBM (200 trees) turns those into a chance per second. Training rows are every
+unfocused second plus three times as many focused ones picked at random, because
+only about one second in twenty-three is unfocused and an unbalanced model just
+answers "focused" and scores nothing.
 
 Then `stretches.py`: average each second's chance with the two either side, cut at
-0.6, join the runs, drop anything shorter than 3 seconds. All four numbers were
-picked with `validate.py`, not by hand.
+0.6, join the runs, drop anything shorter than 3 seconds.
 
-Gradient boosting rather than logistic regression is the one choice that mattered:
-"the screen has been still for six seconds" is not a straight line through the
-features, and the same 10 columns score about 0.2 with a linear model against
-about 0.6 with trees.
+## What I tried, and what it scored
 
-## What I tried, and what happened
+| idea | F1 |
+| --- | --- |
+| logistic regression on the raw 512 numbers | 0.300 |
+| gradient boosting on the 10 change numbers only | 0.589 |
+| gradient boosting on change + 16 PCA numbers | **0.592** |
+| the same, with training rows weighted by stretch length | 0.304 |
 
-* Logistic regression on the raw 512 numbers. It learns something, but it cannot see
-  that a still screen matters more than a bright one. Kept only as the baseline
-  `validate.py` beats.
-* Pasting each second's neighbours' embeddings next to it (1,536 columns) instead of
-  the 10 change columns. More columns, worse score: the model spends its splits on
-  detail that does not repeat between people.
-* The `change` columns on their own, then `change` plus a 16-column PCA of the
-  embedding. The PCA part is a small gain; it is in because it is cheap.
-* Training on all the focused seconds instead of shrinking them. The model answers
-  "focused" everywhere and scores nothing, which is why `shrink` exists.
-* Merging stretches that are a couple of seconds apart. It joined real marks into
-  false long ones and scored worse, so `max_gap` stays 0.
-
-`validate.py` prints the score of the current settings, split by person, so the
-numbers above can be checked rather than trusted.
+* **Change beats content.** Ten numbers about how much the screen moves carry almost
+  all of the score; the raw embeddings on their own get a third of it. Gradient
+  boosting rather than logistic regression is what turns that into a score: "the
+  screen has been still for six seconds" is not a straight line through the
+  features.
+* **Weighting by stretch length is a trap.** It sounds right, because the score
+  counts seconds, but it pushed the model to be greedy and the F1 fell to 0.30.
+* **Threshold.** 0.4 → 0.564, 0.5 → 0.589, **0.6 → 0.592**, 0.7 → 0.572, 0.8 → 0.547.
+* **Smoothing width.** 1 → 0.590, 3 → 0.592, 5 → 0.592, 9 → 0.592, 15 → 0.583.
+* **Shortest stretch.** 1 s → 0.589, 3 s → 0.592, 5 s → 0.593, 8 s → 0.584, 12 s → 0.571.
+* **Merging nearby stretches.** `max_gap` 2 → 0.593, 5 → 0.594. Inside the noise, so
+  it stays at 0.
+* **Tuning does not transfer.** Picking the best threshold and minimum length on half
+  the people gave 0.628 on that half and 0.557 on the other, while the plain
+  defaults scored 0.556 there. So the defaults are kept, and the sweeps above are
+  reported rather than mined for the last thousandth.
 
 ## Running it
 
@@ -74,9 +89,8 @@ python predict.py
 ```
 
 It writes `predictions.csv` with the header `id,start,end`, one row per stretch, and
-prints how long training and prediction took. On this machine the whole thing takes
-about 10 seconds for 4,500 training videos and 1,555 test videos, well inside the
-60-minute budget.
+prints how long training and prediction took. On a laptop, training on 4,500 videos
+and predicting 1,555 takes about 6 seconds; the box allows 60 minutes.
 
 To score it locally you need `train/` only:
 
@@ -88,6 +102,8 @@ That holds out whole people, five ways, and reports the competition's own time F
 for a few thresholds and minimum lengths, plus the same settings checked on the half
 of the people they were not tuned on. The second number is the honest one.
 
+`exp.py` is the same thing for the feature comparisons in the table above.
+
 ## Files
 
 ```
@@ -96,6 +112,7 @@ data.py        loading train/, per-second labels, shrink
 features.py    the 10 change columns
 stretches.py   chances -> stretches
 validate.py    person-grouped cross-validation and the score
+exp.py         the feature and setting comparisons in this README
 ```
 
 ## Data
