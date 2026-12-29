@@ -68,6 +68,13 @@ Then `stretches.py`: average each second's chance with the two either side, cut 
 * **Shortest stretch.** 1 s → 0.589, 3 s → 0.592, 5 s → 0.593, 8 s → 0.584, 12 s → 0.571.
 * **Merging nearby stretches.** `max_gap` 2 → 0.593, 5 → 0.594. Inside the noise, so
   it stays at 0.
+* **Rolling-window features add nothing.** Six more columns, the average screen change
+  over the last and next 5, 15 and 31 seconds, to say "still for a while" directly:
+  0.592, the same as without them. The lag columns already say it.
+* **Matching the true unfocused rate is worse than a fixed threshold.** Picking the
+  threshold so the model flags about as much time as the labels say is unfocused
+  (4.3%) scores 0.585, and 3% or 4% targets score 0.590 and 0.591. The fixed 0.6
+  wins, so the threshold is not tuned to the prior.
 * **Tuning does not transfer.** Picking the best threshold and minimum length on half
   the people gave 0.628 on that half and 0.557 on the other, while the plain
   defaults scored 0.556 there. So the defaults are kept, and the sweeps above are
