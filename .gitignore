@@ -1,0 +1,5 @@
+train/
+test/
+predictions.csv
+__pycache__/
+*.pyc
