@@ -94,8 +94,14 @@ def main():
     model = make_model().fit(x, y)
     trained = time.time() - started
 
+    # The box runs this from the repo root, so cwd and HERE are the same; write to both
+    # places when they are not, so predictions.csv is found either way.
+    targets = [Path.cwd() / "predictions.csv"]
+    if targets[0] != HERE / "predictions.csv":
+        targets.append(HERE / "predictions.csv")
+
     stretches_written = 0
-    with open(HERE / "predictions.csv", "w", newline="") as f:
+    with open(targets[0], "w", newline="") as f:
         out = csv.writer(f)
         out.writerow(["id", "start", "end"])
         for row in rows:
@@ -111,6 +117,9 @@ def main():
                 if start < end:
                     out.writerow([video_id, number(start), number(end)])
                     stretches_written += 1
+
+    for extra in targets[1:]:
+        extra.write_text(targets[0].read_text())
 
     print(
         f"trained on {len(videos)} videos / {seconds} seconds in {trained:.0f}s, "
